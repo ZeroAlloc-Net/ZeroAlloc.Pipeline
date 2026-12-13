@@ -6,6 +6,10 @@ behaviors. `ZeroAlloc.Pipeline` holds the contracts (`IPipelineBehavior`, `[Pipe
 their own generator: behavior discovery, diagnostic rules and `PipelineEmitter`, which emits the static
 call chain. Mediator and Validation consume both.
 
+## Product-line standards
+
+This repository is part of a .NET product line. Read the [product-line standards](https://github.com/MarcelRoozekrans/product-line/blob/main/standards.md) before changing anything: they hold the rules for every product, including how to build (a failing test first, the cause before a fix, build and test output before calling work done) and what may appear in commits, pull requests and issues. Build sessions do not use superpowers. This file adds what is specific to this repository.
+
 ## Layout
 
 - `src/ZeroAlloc.Pipeline` targets `net10.0;net11.0` and is `IsAotCompatible`. `ZeroAlloc.Pipeline.Generators`
