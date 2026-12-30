@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.0.2](https://github.com/ZeroAlloc-Net/ZeroAlloc.Pipeline/compare/v2.0.1...v2.0.2) (2026-12-30)
+
+
+### Bug Fixes
+
+* check every Handle overload and its parameter list ([#222](https://github.com/ZeroAlloc-Net/ZeroAlloc.Pipeline/issues/222)) ([529e351](https://github.com/ZeroAlloc-Net/ZeroAlloc.Pipeline/commit/529e35147f2ebeafa52bba2d5ce4159cd9d22939))
+
 ## [2.0.1](https://github.com/ZeroAlloc-Net/ZeroAlloc.Pipeline/compare/v2.0.0...v2.0.1) (2026-11-22)
 
 
