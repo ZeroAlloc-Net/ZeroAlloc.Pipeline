@@ -1,5 +1,6 @@
 #nullable enable
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Linq;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -182,9 +183,9 @@ public static class PipelineBehaviorDiscoverer
 
         var order = ReadOrder(pipelineAttr, attrSyntax);
         var appliesTo = ReadAppliesTo(pipelineAttr, attrSyntax, semanticModel);
-        var typeParamCount = GetHandleMethodTypeParamCount(symbol);
+        var handles = ReadHandleSignatures(symbol, semanticModel.Compilation);
 
-        return new PipelineBehaviorInfo(behaviorTypeName, order, appliesTo, typeParamCount);
+        return new PipelineBehaviorInfo(behaviorTypeName, order, appliesTo, handles);
     }
 
     /// <summary>
@@ -326,24 +327,71 @@ public static class PipelineBehaviorDiscoverer
         return null;
     }
 
-    private static int GetHandleMethodTypeParamCount(INamedTypeSymbol symbol)
+    /// <summary>
+    /// Every public static generic <c>Handle</c> of <paramref name="symbol"/> and its base types,
+    /// the type's own first. All of them count: a behavior may keep the overload of an older
+    /// pipeline next to the current one, in either order.
+    /// </summary>
+    private static HandleSignature[] ReadHandleSignatures(INamedTypeSymbol symbol, Compilation compilation)
     {
+        var handles = new List<HandleSignature>();
         var current = symbol;
         while (current != null && current.SpecialType != SpecialType.System_Object)
         {
-            foreach (var member in current.GetMembers())
+            foreach (var member in current.GetMembers("Handle"))
             {
                 if (member is IMethodSymbol method
-                    && method.Name == "Handle"
                     && method.IsStatic
                     && method.DeclaredAccessibility == Accessibility.Public
                     && method.TypeParameters.Length > 0)
                 {
-                    return method.TypeParameters.Length;
+                    handles.Add(new HandleSignature(
+                        method.TypeParameters.Length,
+                        CountParametersBeforeNext(method, compilation),
+                        method.Parameters.Length > 1
+                            && Accepts(compilation, method.Parameters[1].Type, method.TypeParameters[method.TypeParameters.Length - 1])));
                 }
             }
             current = current.BaseType;
         }
+        return handles.ToArray();
+    }
+
+    /// <summary>
+    /// The position of the <c>next</c> delegate: a parameter whose delegate takes the parameters
+    /// before it, followed by nothing the generated call would have to supply. -1 when none is.
+    /// </summary>
+    private static int CountParametersBeforeNext(IMethodSymbol method, Compilation compilation)
+    {
+        var parameters = method.Parameters;
+        for (var i = parameters.Length - 1; i >= 0; i--)
+        {
+            if (IsNext(parameters, i, compilation)) return i;
+            if (!parameters[i].IsOptional && !parameters[i].IsParams) break;
+        }
         return -1;
     }
+
+    private static bool IsNext(ImmutableArray<IParameterSymbol> parameters, int index, Compilation compilation)
+    {
+        var type = parameters[index].Type;
+
+        // An unresolved type is a compiler error of its own; do not guess about its parameters.
+        if (type.TypeKind == TypeKind.Error) return true;
+
+        var invoke = (type as INamedTypeSymbol)?.DelegateInvokeMethod;
+        if (invoke == null || invoke.Parameters.Length != index) return false;
+
+        // The emitted lambda hands the parameters it receives to the next Handle.
+        for (var i = 0; i < index; i++)
+        {
+            if (!Accepts(compilation, parameters[i].Type, invoke.Parameters[i].Type)) return false;
+        }
+        return true;
+    }
+
+    private static bool Accepts(Compilation compilation, ITypeSymbol parameterType, ITypeSymbol argumentType)
+        => parameterType.TypeKind == TypeKind.Error
+            || argumentType.TypeKind == TypeKind.Error
+            || compilation.HasImplicitConversion(argumentType, parameterType);
 }

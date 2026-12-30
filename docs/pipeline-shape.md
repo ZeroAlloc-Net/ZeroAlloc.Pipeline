@@ -156,7 +156,7 @@ InnermostBodyFactory = depth => depth == 0
 
 A body that reads instance state without `State` does not compile: the compiler reports CS8821 on the `static` lambda, instead of the chain allocating a delegate per call. Leave `State` null when the body reads no instance state.
 
-`HandleTypeParameterCount` is the number of type parameters a behavior's `Handle` takes in this pipeline, `TypeArguments.Length` plus one with `State`. Pass the shape to `PipelineDiagnosticRules.FindMissingHandleMethod(behaviors, shape)` to check the behaviors against it.
+`HandleTypeParameterCount` is the number of type parameters a behavior's `Handle` takes in this pipeline, `TypeArguments.Length` plus one with `State`. Pass the shape to `PipelineDiagnosticRules.FindMissingHandleMethod(behaviors, shape)` to check the behaviors against it, including their [parameter lists](diagnostics.md#checking-in-your-generator).
 
 ## Rules & Best Practices
 

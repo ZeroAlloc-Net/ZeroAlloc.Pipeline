@@ -50,7 +50,7 @@ public sealed class PipelineBehaviorInfo
 }
 ```
 
-`HasValidHandleMethod(int expected)` returns `true` when `HandleMethodTypeParameterCount == expected`.
+`HasValidHandleMethod(int expected)` returns `true` when any public static `Handle` of a discovered behavior, inherited ones included, has `expected` type parameters. `HandleMethodTypeParameterCount` is the count of the first one. An instance built through the constructor knows only that count.
 
 ## Types That Do Not Implement `IPipelineBehavior`
 
@@ -101,7 +101,7 @@ var applicable = behaviors
 - Use `FromAttributeSyntaxContext` in all `IIncrementalGenerator` implementations
 - Use `Discover` only in tests or one-shot tools
 - Always filter by `AppliesTo` before emitting
-- Check `HandleMethodTypeParameterCount` with `FindMissingHandleMethod` before emitting — invalid behaviors should produce a diagnostic, not a compile error in the generated code
+- Check behaviors with `FindMissingHandleMethod` before emitting — invalid behaviors should produce a diagnostic, not a compile error in the generated code
 - Report `[PipelineBehavior]` types without the interface with `FindMissingPipelineBehaviorInterface` — otherwise they are dropped silently
 
 ## Common Pitfalls
