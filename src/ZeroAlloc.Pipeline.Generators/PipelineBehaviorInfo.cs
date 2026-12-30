@@ -65,9 +65,16 @@ public sealed class PipelineBehaviorInfo : IEquatable<PipelineBehaviorInfo>
 
         var threadsState = shape.State != null;
         var namedParameters = (shape.OuterParameterNames?.Length ?? 0) + (threadsState ? 1 : 0);
+
+        // What the emitter passes as type arguments, the state type last.
+        var typeArguments = (shape.TypeArguments ?? System.Array.Empty<string>()).ToList();
+        if (shape.State != null) typeArguments.Add(shape.State.TypeName);
+        var arguments = typeArguments.ToArray();
+
         return _handles.Any(h => h.TypeParameterCount == typeParamCount
             && h.ParametersBeforeNext >= namedParameters
-            && (!threadsState || h.SecondParameterTakesState));
+            && HandleSignature.Matches(h.ForwardedPairs, arguments)
+            && (!threadsState || HandleSignature.Matches(h.StatePair, arguments)));
     }
 
     public bool Equals(PipelineBehaviorInfo? other)

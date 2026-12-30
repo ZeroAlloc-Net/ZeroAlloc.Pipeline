@@ -128,6 +128,13 @@ public class HandleMethodDiscoveryTests
             Func<TRequest, TState, int, ValueTask<TResponse>> next)
             => next(request, state, 0);
         """)]
+    // A concrete state type that is not the shape's.
+    [InlineData("""
+        public static ValueTask<TResponse> Handle<TRequest, TResponse, TState>(
+            TRequest request, string state, CancellationToken ct,
+            Func<TRequest, string, CancellationToken, ValueTask<TResponse>> next)
+            => next(request, state, ct);
+        """)]
     public void WrongParameterList_IsMissing(string handle)
     {
         var behavior = Discover(handle);
@@ -151,8 +158,28 @@ public class HandleMethodDiscoveryTests
             Func<TRequest, TState, CancellationToken, ValueTask<TResponse>> next)
             => next(request, (TState)state, ct);
         """)]
+    // Concrete types that are the shape's own: the call binds once they stand in for TState and
+    // TRequest, although neither type parameter converts to them as declared.
+    [InlineData("""
+        public static ValueTask<TResponse> Handle<TRequest, TResponse, TState>(
+            TRequest request, IServiceProvider state, CancellationToken ct,
+            Func<TRequest, IServiceProvider, CancellationToken, ValueTask<TResponse>> next)
+            => next(request, state, ct);
+        """)]
+    [InlineData("""
+        public static ValueTask<TResponse> Handle<TRequest, TResponse, TState>(
+            TRequest request, TState state, CancellationToken ct,
+            Func<TRequest, IServiceProvider, CancellationToken, ValueTask<TResponse>> next)
+            => next(request, default!, ct);
+        """)]
+    [InlineData("""
+        public static ValueTask<string> Handle<TRequest, TResponse, TState>(
+            Ping request, TState state, CancellationToken ct,
+            Func<TRequest, TState, CancellationToken, ValueTask<string>> next)
+            => next(default!, state, ct);
+        """)]
     public void CompatibleParameterList_IsValid(string handle)
-        => Assert.False(IsMissing(Discover(handle), SendShape));
+        => Assert.False(IsMissing(Discover(handle, "public class Ping {}"), SendShape));
 
     [Fact]
     public void ShapeNamingFewerParametersThanHandle_IsValid()

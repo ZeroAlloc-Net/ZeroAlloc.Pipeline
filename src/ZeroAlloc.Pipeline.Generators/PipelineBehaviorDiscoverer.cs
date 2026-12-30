@@ -1,6 +1,5 @@
 #nullable enable
 using System.Collections.Generic;
-using System.Collections.Immutable;
 using System.Linq;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -345,11 +344,7 @@ public static class PipelineBehaviorDiscoverer
                     && method.DeclaredAccessibility == Accessibility.Public
                     && method.TypeParameters.Length > 0)
                 {
-                    handles.Add(new HandleSignature(
-                        method.TypeParameters.Length,
-                        CountParametersBeforeNext(method, compilation),
-                        method.Parameters.Length > 1
-                            && Accepts(compilation, method.Parameters[1].Type, method.TypeParameters[method.TypeParameters.Length - 1])));
+                    handles.Add(ReadHandleSignature(method, compilation));
                 }
             }
             current = current.BaseType;
@@ -358,40 +353,72 @@ public static class PipelineBehaviorDiscoverer
     }
 
     /// <summary>
-    /// The position of the <c>next</c> delegate: a parameter whose delegate takes the parameters
-    /// before it, followed by nothing the generated call would have to supply. -1 when none is.
+    /// The <c>next</c> delegate is the last parameter that takes as many parameters as precede it,
+    /// followed by nothing the generated call would have to supply.
     /// </summary>
-    private static int CountParametersBeforeNext(IMethodSymbol method, Compilation compilation)
+    private static HandleSignature ReadHandleSignature(IMethodSymbol method, Compilation compilation)
     {
         var parameters = method.Parameters;
+        var forwarded = new List<string>();
+        var beforeNext = -1;
         for (var i = parameters.Length - 1; i >= 0; i--)
         {
-            if (IsNext(parameters, i, compilation)) return i;
+            if (IsNext(parameters[i].Type, i))
+            {
+                beforeNext = i;
+                break;
+            }
             if (!parameters[i].IsOptional && !parameters[i].IsParams) break;
         }
-        return -1;
-    }
-
-    private static bool IsNext(ImmutableArray<IParameterSymbol> parameters, int index, Compilation compilation)
-    {
-        var type = parameters[index].Type;
-
-        // An unresolved type is a compiler error of its own; do not guess about its parameters.
-        if (type.TypeKind == TypeKind.Error) return true;
-
-        var invoke = (type as INamedTypeSymbol)?.DelegateInvokeMethod;
-        if (invoke == null || invoke.Parameters.Length != index) return false;
 
         // The emitted lambda hands the parameters it receives to the next Handle.
-        for (var i = 0; i < index; i++)
+        var invoke = beforeNext < 0 ? null : (parameters[beforeNext].Type as INamedTypeSymbol)?.DelegateInvokeMethod;
+        for (var i = 0; invoke != null && i < beforeNext; i++)
         {
-            if (!Accepts(compilation, parameters[i].Type, invoke.Parameters[i].Type)) return false;
+            AddUnlessAccepted(forwarded, method, compilation, parameters[i].Type, invoke.Parameters[i].Type);
         }
-        return true;
+
+        var state = new List<string>();
+        if (parameters.Length > 1)
+        {
+            AddUnlessAccepted(state, method, compilation,
+                parameters[1].Type, method.TypeParameters[method.TypeParameters.Length - 1]);
+        }
+
+        return new HandleSignature(
+            method.TypeParameters.Length,
+            beforeNext,
+            HandleSignature.Join(forwarded),
+            HandleSignature.Join(state));
     }
 
-    private static bool Accepts(Compilation compilation, ITypeSymbol parameterType, ITypeSymbol argumentType)
-        => parameterType.TypeKind == TypeKind.Error
+    // An unresolved type is a compiler error of its own; do not guess about its parameters.
+    private static bool IsNext(ITypeSymbol type, int precedingParameters)
+        => type.TypeKind == TypeKind.Error
+            || (type as INamedTypeSymbol)?.DelegateInvokeMethod?.Parameters.Length == precedingParameters;
+
+    private static void AddUnlessAccepted(
+        List<string> pairs,
+        IMethodSymbol method,
+        Compilation compilation,
+        ITypeSymbol parameterType,
+        ITypeSymbol argumentType)
+    {
+        if (parameterType.TypeKind == TypeKind.Error
             || argumentType.TypeKind == TypeKind.Error
-            || compilation.HasImplicitConversion(argumentType, parameterType);
+            || compilation.HasImplicitConversion(argumentType, parameterType))
+        {
+            return;
+        }
+
+        pairs.Add(HandleSignature.Pair(TypeTemplate(parameterType, method), TypeTemplate(argumentType, method)));
+    }
+
+    // The type's fully qualified name, with each of the method's type parameters as `i.
+    private static string TypeTemplate(ITypeSymbol type, IMethodSymbol method)
+        => string.Concat(type.ToDisplayParts(SymbolDisplayFormat.FullyQualifiedFormat)
+            .Select(part => part.Symbol is ITypeParameterSymbol parameter
+                    && SymbolEqualityComparer.Default.Equals(parameter.DeclaringMethod, method)
+                ? "`" + parameter.Ordinal
+                : part.ToString()));
 }
