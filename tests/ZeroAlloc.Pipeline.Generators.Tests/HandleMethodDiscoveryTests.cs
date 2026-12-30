@@ -5,7 +5,7 @@ namespace ZeroAlloc.Pipeline.Generators.Tests;
 
 /// <summary>
 /// #193: every public static <c>Handle</c> of a behavior counts, not only the first one, and the
-/// shape overload of <c>FindMissingHandleMethod</c> looks at the parameter list too.
+/// shape overload of <c>FindMissingHandleMethod</c> counts the parameters too.
 /// </summary>
 public class HandleMethodDiscoveryTests
 {
@@ -101,13 +101,6 @@ public class HandleMethodDiscoveryTests
             Func<TRequest, CancellationToken, ValueTask<TResponse>> next)
             => next(request, ct);
         """)]
-    // The state is not the second parameter.
-    [InlineData("""
-        public static ValueTask<TResponse> Handle<TRequest, TResponse, TState>(
-            TRequest request, CancellationToken ct, TState state,
-            Func<TRequest, CancellationToken, TState, ValueTask<TResponse>> next)
-            => next(request, ct, state);
-        """)]
     // A declared trailing parameter, the cancellation token, is missing.
     [InlineData("""
         public static ValueTask<TResponse> Handle<TRequest, TResponse, TState>(
@@ -120,20 +113,6 @@ public class HandleMethodDiscoveryTests
         public static ValueTask<TResponse> Handle<TRequest, TResponse, TState>(
             TRequest request, TState state, CancellationToken ct)
             => default;
-        """)]
-    // The next delegate's parameters do not fit Handle's.
-    [InlineData("""
-        public static ValueTask<TResponse> Handle<TRequest, TResponse, TState>(
-            TRequest request, TState state, CancellationToken ct,
-            Func<TRequest, TState, int, ValueTask<TResponse>> next)
-            => next(request, state, 0);
-        """)]
-    // A concrete state type that is not the shape's.
-    [InlineData("""
-        public static ValueTask<TResponse> Handle<TRequest, TResponse, TState>(
-            TRequest request, string state, CancellationToken ct,
-            Func<TRequest, string, CancellationToken, ValueTask<TResponse>> next)
-            => next(request, state, ct);
         """)]
     public void WrongParameterList_IsMissing(string handle)
     {
@@ -159,7 +138,7 @@ public class HandleMethodDiscoveryTests
             => next(request, (TState)state, ct);
         """)]
     // Concrete types that are the shape's own: the call binds once they stand in for TState and
-    // TRequest, although neither type parameter converts to them as declared.
+    // TRequest.
     [InlineData("""
         public static ValueTask<TResponse> Handle<TRequest, TResponse, TState>(
             TRequest request, IServiceProvider state, CancellationToken ct,
@@ -203,6 +182,50 @@ public class HandleMethodDiscoveryTests
             {
                 public object? GetService(Type serviceType) => null;
             }
+            """);
+
+        Assert.False(IsMissing(behavior, shape));
+    }
+
+    // These do not compile against the shape, and are still not reported: only counts are checked,
+    // since the shape names its types as text and a wrong report would break a build that works.
+    [Theory]
+    // The state is not the second parameter.
+    [InlineData("""
+        public static ValueTask<TResponse> Handle<TRequest, TResponse, TState>(
+            TRequest request, CancellationToken ct, TState state,
+            Func<TRequest, CancellationToken, TState, ValueTask<TResponse>> next)
+            => next(request, ct, state);
+        """)]
+    // The next delegate's parameters do not fit Handle's.
+    [InlineData("""
+        public static ValueTask<TResponse> Handle<TRequest, TResponse, TState>(
+            TRequest request, TState state, CancellationToken ct,
+            Func<TRequest, TState, int, ValueTask<TResponse>> next)
+            => next(request, state, 0);
+        """)]
+    // A concrete state type that is not the shape's.
+    [InlineData("""
+        public static ValueTask<TResponse> Handle<TRequest, TResponse, TState>(
+            TRequest request, string state, CancellationToken ct,
+            Func<TRequest, string, CancellationToken, ValueTask<TResponse>> next)
+            => next(request, state, ct);
+        """)]
+    public void TypeMismatch_IsLeftToTheCompiler(string handle)
+        => Assert.False(IsMissing(Discover(handle), SendShape));
+
+    [Fact]
+    public void StateThatConvertsNumerically_IsValid()
+    {
+        var shape = SendShape with
+        {
+            State = new PipelineState { TypeName = "int", Argument = "_attempts" },
+        };
+        var behavior = Discover("""
+            public static ValueTask<TResponse> Handle<TRequest, TResponse, TState>(
+                TRequest request, long state, CancellationToken ct,
+                Func<TRequest, long, CancellationToken, ValueTask<TResponse>> next)
+                => next(request, state, ct);
             """);
 
         Assert.False(IsMissing(behavior, shape));
