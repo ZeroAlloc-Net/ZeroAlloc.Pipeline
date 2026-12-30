@@ -24,7 +24,7 @@ sidebar_position: 6
 
 ### What it means
 
-The discoverer found a class decorated with `[PipelineBehavior]` and implementing `IPipelineBehavior`, but no `public static Handle` method with the right number of type parameters was found (including base classes).
+The discoverer found a class decorated with `[PipelineBehavior]` and implementing `IPipelineBehavior`, but no `public static Handle` method with the right number of type parameters was found (including base classes). Every `Handle` overload counts, in any order.
 
 ### Example that triggers ZAP001
 
@@ -72,8 +72,10 @@ foreach (var b in invalid)
 When your pipeline threads state through [`PipelineShape.State`](pipeline-shape.md#state), the behaviors' `Handle` takes one more type parameter, the state type. Pass the shape instead of a count, so the check always matches what the emitter calls:
 
 ```csharp
-var invalid = PipelineDiagnosticRules.FindMissingHandleMethod(behaviors, shape); // shape.HandleTypeParameterCount
+var invalid = PipelineDiagnosticRules.FindMissingHandleMethod(behaviors, shape);
 ```
+
+The shape overload also counts the parameters. A `Handle` must end in a `next` delegate that takes as many parameters as precede it, with only optional parameters after it. Those parameters are at least as many as `OuterParameterNames`, plus one with `State`. Types are not checked: the shape names them as text, so parameter types and their order are left to the compiler, and a parameter beyond the ones the shape names is accepted.
 
 ---
 

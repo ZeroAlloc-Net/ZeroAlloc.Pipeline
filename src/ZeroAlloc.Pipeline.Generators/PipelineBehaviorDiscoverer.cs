@@ -182,9 +182,9 @@ public static class PipelineBehaviorDiscoverer
 
         var order = ReadOrder(pipelineAttr, attrSyntax);
         var appliesTo = ReadAppliesTo(pipelineAttr, attrSyntax, semanticModel);
-        var typeParamCount = GetHandleMethodTypeParamCount(symbol);
+        var handles = ReadHandleSignatures(symbol);
 
-        return new PipelineBehaviorInfo(behaviorTypeName, order, appliesTo, typeParamCount);
+        return new PipelineBehaviorInfo(behaviorTypeName, order, appliesTo, handles);
     }
 
     /// <summary>
@@ -326,24 +326,49 @@ public static class PipelineBehaviorDiscoverer
         return null;
     }
 
-    private static int GetHandleMethodTypeParamCount(INamedTypeSymbol symbol)
+    /// <summary>
+    /// Every public static generic <c>Handle</c> of <paramref name="symbol"/> and its base types,
+    /// the type's own first. All of them count: a behavior may keep the overload of an older
+    /// pipeline next to the current one, in either order.
+    /// </summary>
+    private static HandleSignature[] ReadHandleSignatures(INamedTypeSymbol symbol)
     {
+        var handles = new List<HandleSignature>();
         var current = symbol;
         while (current != null && current.SpecialType != SpecialType.System_Object)
         {
-            foreach (var member in current.GetMembers())
+            foreach (var member in current.GetMembers("Handle"))
             {
                 if (member is IMethodSymbol method
-                    && method.Name == "Handle"
                     && method.IsStatic
                     && method.DeclaredAccessibility == Accessibility.Public
                     && method.TypeParameters.Length > 0)
                 {
-                    return method.TypeParameters.Length;
+                    handles.Add(new HandleSignature(method.TypeParameters.Length, CountParametersBeforeNext(method)));
                 }
             }
             current = current.BaseType;
         }
+        return handles.ToArray();
+    }
+
+    /// <summary>
+    /// The position of the <c>next</c> delegate: the last parameter that takes as many parameters as
+    /// precede it, followed by nothing the generated call would have to supply. -1 when none does.
+    /// </summary>
+    private static int CountParametersBeforeNext(IMethodSymbol method)
+    {
+        var parameters = method.Parameters;
+        for (var i = parameters.Length - 1; i >= 0; i--)
+        {
+            if (IsNext(parameters[i].Type, i)) return i;
+            if (!parameters[i].IsOptional && !parameters[i].IsParams) break;
+        }
         return -1;
     }
+
+    // An unresolved type is a compiler error of its own; do not guess about its parameters.
+    private static bool IsNext(ITypeSymbol type, int precedingParameters)
+        => type.TypeKind == TypeKind.Error
+            || (type as INamedTypeSymbol)?.DelegateInvokeMethod?.Parameters.Length == precedingParameters;
 }

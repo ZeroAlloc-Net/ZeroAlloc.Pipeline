@@ -1,4 +1,6 @@
 #nullable enable
+using System.Linq;
+
 namespace ZeroAlloc.Pipeline.Generators;
 
 public sealed class PipelineBehaviorInfo : IEquatable<PipelineBehaviorInfo>
@@ -12,8 +14,10 @@ public sealed class PipelineBehaviorInfo : IEquatable<PipelineBehaviorInfo>
     public string? AppliesTo { get; }
 
     /// <summary>
-    /// Number of type parameters on the public static Handle method found.
+    /// Number of type parameters on the first public static Handle method found.
     /// -1 means no Handle method was found at all.
+    /// A behavior may have more than one Handle, so check with
+    /// <see cref="HasValidHandleMethod"/> rather than with this number.
     /// </summary>
     public int HandleMethodTypeParameterCount { get; }
 
@@ -29,9 +33,40 @@ public sealed class PipelineBehaviorInfo : IEquatable<PipelineBehaviorInfo>
         HandleMethodTypeParameterCount = typeParamCount;
     }
 
-    /// <summary>Returns true when a Handle method exists with the expected number of type parameters.</summary>
+    // Every public static generic Handle of a discovered behavior. Null for an instance built
+    // through the public constructor, which knows one type parameter count and no parameter list.
+    private readonly HandleSignature[]? _handles;
+
+    internal PipelineBehaviorInfo(
+        string behaviorTypeName,
+        int order,
+        string? appliesTo,
+        HandleSignature[] handles)
+        : this(behaviorTypeName, order, appliesTo, handles.Length == 0 ? -1 : handles[0].TypeParameterCount)
+        => _handles = handles;
+
+    /// <summary>
+    /// Returns true when a Handle method exists with the expected number of type parameters.
+    /// A discovered behavior is checked against every public static Handle it has, inherited ones
+    /// included.
+    /// </summary>
     public bool HasValidHandleMethod(int expectedTypeParamCount)
-        => HandleMethodTypeParameterCount == expectedTypeParamCount;
+        => _handles is null || _handles.Length == 0
+            ? HandleMethodTypeParameterCount == expectedTypeParamCount
+            : _handles.Any(h => h.TypeParameterCount == expectedTypeParamCount);
+
+    // One Handle has to fit the whole shape. The shape names the parameters it passes; a Handle
+    // may take more before next, as an asynchronous Validation behavior does with its token.
+    internal bool HasValidHandleMethod(PipelineShape shape)
+    {
+        var typeParamCount = shape.HandleTypeParameterCount;
+        if (_handles is null)
+            return HandleMethodTypeParameterCount == typeParamCount;
+
+        var namedParameters = (shape.OuterParameterNames?.Length ?? 0) + (shape.State != null ? 1 : 0);
+        return _handles.Any(h => h.TypeParameterCount == typeParamCount
+            && h.ParametersBeforeNext >= namedParameters);
+    }
 
     public bool Equals(PipelineBehaviorInfo? other)
     {
@@ -39,8 +74,12 @@ public sealed class PipelineBehaviorInfo : IEquatable<PipelineBehaviorInfo>
         return BehaviorTypeName == other.BehaviorTypeName
             && Order == other.Order
             && AppliesTo == other.AppliesTo
-            && HandleMethodTypeParameterCount == other.HandleMethodTypeParameterCount;
+            && HandleMethodTypeParameterCount == other.HandleMethodTypeParameterCount
+            && SameHandles(_handles, other._handles);
     }
+
+    private static bool SameHandles(HandleSignature[]? left, HandleSignature[]? right)
+        => left is null || right is null ? left is null && right is null : left.SequenceEqual(right);
 
     public override bool Equals(object? obj) => Equals(obj as PipelineBehaviorInfo);
 
@@ -53,6 +92,8 @@ public sealed class PipelineBehaviorInfo : IEquatable<PipelineBehaviorInfo>
             hash = hash * 31 + Order.GetHashCode();
             hash = hash * 31 + (AppliesTo?.GetHashCode() ?? 0);
             hash = hash * 31 + HandleMethodTypeParameterCount.GetHashCode();
+            foreach (var handle in _handles ?? System.Array.Empty<HandleSignature>())
+                hash = hash * 31 + handle.GetHashCode();
             return hash;
         }
     }

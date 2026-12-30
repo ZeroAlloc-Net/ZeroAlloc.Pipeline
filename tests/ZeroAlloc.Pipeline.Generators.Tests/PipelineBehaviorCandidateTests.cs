@@ -158,7 +158,11 @@ public class PipelineBehaviorCandidateTests
             """);
 
         var behavior = Assert.Single(PipelineBehaviorDiscoverer.Discover(compilation));
-        Assert.Equal(new PipelineBehaviorInfo("global::Split", 3, "global::Model", 1), behavior);
+        // A discovered info also holds the parameter lists, so it equals no hand-built one.
+        Assert.Equal("global::Split", behavior.BehaviorTypeName);
+        Assert.Equal(3, behavior.Order);
+        Assert.Equal("global::Model", behavior.AppliesTo);
+        Assert.Equal(1, behavior.HandleMethodTypeParameterCount);
     }
 
     [Fact]

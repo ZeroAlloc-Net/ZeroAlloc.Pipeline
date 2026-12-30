@@ -17,9 +17,18 @@ public static class PipelineDiagnosticRules
         => behaviors.Where(b => !b.HasValidHandleMethod(expectedTypeParamCount));
 
     /// <summary>
-    /// Returns behaviors that do not have a valid <c>Handle</c> method for <paramref name="shape"/>:
-    /// one whose type parameter count is <see cref="PipelineShape.HandleTypeParameterCount"/>, which
-    /// includes the state type when the shape threads a <see cref="PipelineShape.State"/>.
+    /// Returns behaviors that do not have a valid <c>Handle</c> method for <paramref name="shape"/>.
+    /// A valid one has <see cref="PipelineShape.HandleTypeParameterCount"/> type parameters, which
+    /// includes the state type when the shape threads a <see cref="PipelineShape.State"/>, and ends
+    /// in a <c>next</c> delegate that takes as many parameters as precede it, apart from optional
+    /// ones after it. Those parameters are at least as many as
+    /// <see cref="PipelineShape.OuterParameterNames"/> plus the state. Only these counts are
+    /// checked: parameter types and their order are left to the compiler, and a parameter beyond the
+    /// ones the shape names is accepted.
+    /// <para>
+    /// A behavior built through the public <see cref="PipelineBehaviorInfo"/> constructor carries
+    /// no parameter list, so only its type parameter count is checked.
+    /// </para>
     /// Map these to your own diagnostic ID (e.g. ZAM005, ZV005).
     /// </summary>
     public static IEnumerable<PipelineBehaviorInfo> FindMissingHandleMethod(
@@ -27,7 +36,7 @@ public static class PipelineDiagnosticRules
         PipelineShape shape)
     {
         if (shape == null) throw new System.ArgumentNullException(nameof(shape));
-        return FindMissingHandleMethod(behaviors, shape.HandleTypeParameterCount);
+        return behaviors.Where(b => !b.HasValidHandleMethod(shape));
     }
 
     /// <summary>
