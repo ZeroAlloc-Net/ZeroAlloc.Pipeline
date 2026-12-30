@@ -406,13 +406,21 @@ public static class PipelineBehaviorDiscoverer
     {
         if (parameterType.TypeKind == TypeKind.Error
             || argumentType.TypeKind == TypeKind.Error
-            || compilation.HasImplicitConversion(argumentType, parameterType))
+            || compilation.HasImplicitConversion(argumentType, parameterType)
+            || MayBeBaseOfTypeArgument(parameterType, argumentType))
         {
             return;
         }
 
         pairs.Add(HandleSignature.Pair(TypeTemplate(parameterType, method), TypeTemplate(argumentType, method)));
     }
+
+    // The shape names its types as text, so whether the one it puts in place of a type parameter
+    // derives from an interface or an unsealed class cannot be told here. Do not report those.
+    private static bool MayBeBaseOfTypeArgument(ITypeSymbol parameterType, ITypeSymbol argumentType)
+        => argumentType is ITypeParameterSymbol
+            && (parameterType.TypeKind == TypeKind.Interface
+                || (parameterType.TypeKind == TypeKind.Class && !parameterType.IsSealed));
 
     // The type's fully qualified name, with each of the method's type parameters as `i.
     private static string TypeTemplate(ITypeSymbol type, IMethodSymbol method)

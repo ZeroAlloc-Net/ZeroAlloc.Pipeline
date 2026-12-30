@@ -181,6 +181,33 @@ public class HandleMethodDiscoveryTests
     public void CompatibleParameterList_IsValid(string handle)
         => Assert.False(IsMissing(Discover(handle, "public class Ping {}"), SendShape));
 
+    [Theory]
+    [InlineData("IServiceProvider")]
+    [InlineData("ServicesBase")]
+    public void BaseOfTheShapesStateType_IsValid(string parameterType)
+    {
+        var shape = SendShape with
+        {
+            State = new PipelineState { TypeName = "global::Services", Argument = "_services" },
+        };
+        var behavior = Discover(
+            $$"""
+            public static ValueTask<TResponse> Handle<TRequest, TResponse, TState>(
+                TRequest request, {{parameterType}} state, CancellationToken ct,
+                Func<TRequest, {{parameterType}}, CancellationToken, ValueTask<TResponse>> next)
+                => next(request, state, ct);
+            """,
+            """
+            public class ServicesBase { }
+            public sealed class Services : ServicesBase, IServiceProvider
+            {
+                public object? GetService(Type serviceType) => null;
+            }
+            """);
+
+        Assert.False(IsMissing(behavior, shape));
+    }
+
     [Fact]
     public void ShapeNamingFewerParametersThanHandle_IsValid()
     {

@@ -24,7 +24,8 @@ public static class PipelineDiagnosticRules
     /// it. Those parameters are at least as many as <see cref="PipelineShape.OuterParameterNames"/>
     /// plus the state, which comes second. The <c>next</c> delegate's parameters and the state must
     /// fit those parameters, as declared or with the shape's type arguments in place of the type
-    /// parameters. The types of the other parameters are not compared with the shape, and a
+    /// parameters. An interface or unsealed class where the shape supplies the type is accepted,
+    /// since the shape's type may derive from it. The types of the other parameters are not compared with the shape, and a
     /// parameter beyond the ones the shape names is accepted.
     /// <para>
     /// A behavior built through the public <see cref="PipelineBehaviorInfo"/> constructor carries

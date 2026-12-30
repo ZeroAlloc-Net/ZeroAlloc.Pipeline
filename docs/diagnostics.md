@@ -75,7 +75,7 @@ When your pipeline threads state through [`PipelineShape.State`](pipeline-shape.
 var invalid = PipelineDiagnosticRules.FindMissingHandleMethod(behaviors, shape);
 ```
 
-The shape overload also looks at the parameter list. A `Handle` must end in a `next` delegate that takes the parameters before it, with only optional parameters after it. Those parameters are at least as many as `OuterParameterNames`, plus the state, which comes second. The `next` parameters and the state must fit, either as declared or with `TypeArguments` and the state type in place of the type parameters. Other parameter types are not compared with the shape, and a parameter beyond the ones the shape names is accepted.
+The shape overload also looks at the parameter list. A `Handle` must end in a `next` delegate that takes the parameters before it, with only optional parameters after it. Those parameters are at least as many as `OuterParameterNames`, plus the state, which comes second. The `next` parameters and the state must fit, either as declared or with `TypeArguments` and the state type in place of the type parameters. Where a type parameter goes into an interface or an unsealed class, it is accepted, since the shape names its types as text and its type may derive from it. Other parameter types are not compared with the shape, and a parameter beyond the ones the shape names is accepted.
 
 ---
 
